@@ -49,47 +49,59 @@ const packet = byId('packet');
 const handle = byId('letter-handle');
 let gesture = null;
 let openTimer = null;
+let dragFrame = 0;
 
 function resetEnvelope() {
   clearTimeout(openTimer);
   openTimer = null;
   gesture = null;
   packet.classList.remove('is-dragging', 'opening');
-  packet.style.removeProperty('--pull');
+  cancelAnimationFrame(dragFrame);
+  dragFrame = 0;
+  handle.style.removeProperty('transform');
 }
 
 function openLetter() {
   if (openTimer !== null || document.body.dataset.stage !== 'home') return;
   packet.classList.add('opening');
-  const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 490;
+  const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240;
   openTimer = setTimeout(() => { location.hash = 'letter'; }, delay);
 }
 
 packet.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.button !== 0 || openTimer !== null) return;
-  gesture = { id:event.pointerId, x:event.clientX, y:event.clientY, moved:false };
+  gesture = {
+    id: event.pointerId, x: event.clientX, y: event.clientY,
+    height: packet.offsetHeight, pull: 0, moved: false
+  };
   packet.setPointerCapture(event.pointerId);
   packet.classList.add('is-dragging');
 });
+function paintDrag() {
+  dragFrame = 0;
+  if (gesture) handle.style.transform = `translate3d(0, ${-gesture.pull}px, 0) rotate(2deg)`;
+}
 packet.addEventListener('pointermove', event => {
   if (event.pointerId !== gesture?.id) return;
   const distance = gesture.y - event.clientY;
   gesture.moved ||= Math.hypot(event.clientX - gesture.x, distance) > 7;
-  const pull = Math.min(Math.max(distance, 0), packet.offsetHeight * .63);
-  packet.style.setProperty('--pull', pull + 'px');
+  gesture.pull = Math.min(Math.max(distance, 0), gesture.height * .63);
+  if (!dragFrame) dragFrame = requestAnimationFrame(paintDrag);
 });
 packet.addEventListener('pointerup', event => {
   if (event.pointerId !== gesture?.id) return;
   const distance = gesture.y - event.clientY;
-  const shouldOpen = !gesture.moved || distance >= Math.min(90, packet.offsetHeight * .19);
-  gesture = null;
+  const wasTap = !gesture.moved && Math.hypot(event.clientX - gesture.x, distance) <= 7;
+  const shouldOpen = wasTap || distance >= Math.min(90, gesture.height * .19);
   packet.releasePointerCapture(event.pointerId);
-  packet.classList.remove('is-dragging');
+  resetEnvelope();
   if (shouldOpen) openLetter();
-  else packet.style.removeProperty('--pull');
 });
-packet.addEventListener('lostpointercapture', () => { if (gesture) resetEnvelope(); });
-packet.addEventListener('pointercancel', resetEnvelope);
+function cancelDrag(event) {
+  if (event.pointerId === gesture?.id) resetEnvelope();
+}
+packet.addEventListener('lostpointercapture', cancelDrag);
+packet.addEventListener('pointercancel', cancelDrag);
 handle.addEventListener('click', event => { if (event.detail === 0) openLetter(); });
 window.addEventListener('hashchange', () => showPage(true));
 showPage(false);
