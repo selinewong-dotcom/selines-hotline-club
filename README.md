@@ -2,4 +2,4 @@
 
 whimsical way of spreading my number online
 
-link at https://selines-hotline-club.vercel.app/
+link at https://get-my-number.vercel.app/
